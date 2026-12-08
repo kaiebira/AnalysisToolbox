@@ -326,6 +326,85 @@ def testHRGmp():
     concludeTest(lpass)
 
 
+def testHRGcharm2025():
+    """
+    Compare open-charm HRG predictions from the 2024 PDG and QM hadron lists against the HRG curves of
+    O. Kaczmarek et al., Phys. Rev. D 112, 034509 (2025). Following Sec. II of that paper, only charmed hadrons
+    with |C| = 1 are kept. The toolbox agrees with the paper's curves to a few per mille, but not exactly. The
+    source of the remaining difference is unknown; most likely the lists used for the paper differed slightly
+    from the ones shipped here. The tolerances below are set just above the observed differences.
+    """
+
+    lpass = True
+
+    times = timer()
+
+    DATA = "../../datasets/HRG_charm_2025/"
+
+    def charmHRG(table):
+        _, M, Q, B, S, C, g, w = readTable("../../latqcdtools/physics/HRGtables/"+table,
+                                           usecols=(0,1,2,3,4,5,6,7),dtype="U11,f8,i8,i8,i8,i8,i8,i8")
+        keep = np.abs(C)==1
+        return HRG(M[keep],g[keep],w[keep],B[keep],S[keep],Q[keep],C[keep])
+
+    hrg = { 'PDG' : charmHRG("PDG_hadron_list_ext_2024.txt"),
+            'QM'  : charmHRG("QM_hadron_list_ext_strange_2024.txt") }
+
+    #
+    # Test: chi^C_4. (Fig. 8 in paper.)
+    #
+    for lst in ['PDG','QM']:
+        refT, refchi4C = readTable(DATA+f"chi4C_{lst}.txt")
+        chi4C = hrg[lst].gen_chi(refT,C_order=4)
+        lpass *= print_results(chi4C, refchi4C, prec=1e-2, text=f"2025 HotQCD {lst}-HRG chi4C")
+
+    #
+    # Test: chi^QC_mn/chi^C_4 for m+n=4. (Fig. 2 in paper.)
+    #
+    refQC = readTable(DATA+"chiQC_div_chi4C.txt")
+    refT  = refQC[0]
+    col   = 1
+    for Qorder, Corder in [(1,3),(2,2),(3,1)]:
+        for lst in ['PDG','QM']:
+            ratio = hrg[lst].gen_chi(refT,Q_order=Qorder,C_order=Corder)/hrg[lst].gen_chi(refT,C_order=4)
+            lpass *= print_results(ratio, refQC[col], prec=1e-2,
+                                   text=f"2025 HotQCD {lst}-HRG chi{Qorder}{Corder}QC/chi4C")
+            col += 1
+
+    #
+    # Test: chi^SC_mn/chi^C_4. (Fig. 3 in paper.) chi13SC is a difference of meson and baryon contributions, so
+    #       we compare absolutely.
+    #
+    refSC = readTable(DATA+"chiSC_div_chi4C.txt")
+    refT  = refSC[0]
+    col   = 1
+    for Sorder, Corder in [(1,3),(2,2)]:
+        for lst in ['PDG','QM']:
+            ratio = hrg[lst].gen_chi(refT,S_order=Sorder,C_order=Corder)/hrg[lst].gen_chi(refT,C_order=4)
+            lpass *= print_results(ratio, refSC[col], prec=0, abs_prec=5e-3,
+                                   text=f"2025 HotQCD {lst}-HRG chi{Sorder}{Corder}SC/chi4C")
+            col += 1
+
+    #
+    # Test: PDG-HRG/QM-HRG ratios of partial charm pressures. P_B = chi13BC, P_M = chi4C - chi13BC, and P_C = chi4C.
+    #       (Fig. 1 and Eqs. (6)-(9) in paper.)
+    #
+    refT, refRB, refRM, refRC = readTable(DATA+"R_HRG.txt")
+    PB = {}
+    PC = {}
+    for lst in ['PDG','QM']:
+        PB[lst] = hrg[lst].gen_chi(refT,B_order=1,C_order=3)
+        PC[lst] = hrg[lst].gen_chi(refT,C_order=4)
+    lpass *= print_results(PB['PDG']/PB['QM'], refRB, prec=1e-2, text="2025 HotQCD R_B")
+    lpass *= print_results((PC['PDG']-PB['PDG'])/(PC['QM']-PB['QM']), refRM, prec=1e-2, text="2025 HotQCD R_M")
+    lpass *= print_results(PC['PDG']/PC['QM'], refRC, prec=1e-2, text="2025 HotQCD R_C")
+
+    times.printTiming()
+
+    concludeTest(lpass)
+
+
 if __name__ == '__main__':
     testHRG()
     testHRGmp()
+    testHRGcharm2025()

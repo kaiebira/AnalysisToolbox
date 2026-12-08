@@ -607,6 +607,36 @@ def _inplotObstacles(ax, renderer, skip=None):
     return rects, polys
 
 
+def _overlapScore(bb, rects, polys, axBox):
+    """ 
+    How badly a display-space box bb collides with the obstacles from _inplotObstacles.
+    Zero means bb is inside the axes and covers nothing. 
+    """
+    from matplotlib.path import Path as _MplPath
+    # (1) area covered by solid-rectangle obstacles
+    score = 0.0
+    for ob in rects:
+        inter = Bbox.intersection(bb, ob)
+        if inter is not None:
+            score += inter.width * inter.height
+    # (2) data vertices sitting under the label, plus any connecting line crossing it
+    for pts, connected in polys:
+        nin = int(np.count_nonzero((pts[:, 0] >= bb.x0) & (pts[:, 0] <= bb.x1) &
+                                   (pts[:, 1] >= bb.y0) & (pts[:, 1] <= bb.y1)))
+        score += 60.0 * nin
+        if connected and nin == 0 and len(pts) > 1:
+            try:
+                if _MplPath(pts).intersects_bbox(bb, filled=False):
+                    score += 400.0
+            except Exception:
+                pass
+    # (3) keep the label inside the axes
+    clipped = Bbox.intersection(bb, axBox)
+    inside = 0.0 if clipped is None else clipped.width * clipped.height
+    score += 3.0 * (bb.width * bb.height - inside)
+    return score
+
+
 def _placeInplotLabel(ax, text, which, params):
     """ 
     Draw an in-plot x- or y-axis label. With labelpos='auto' the anchor is chosen from
@@ -626,7 +656,6 @@ def _placeInplotLabel(ax, text, which, params):
     if params['labelpos'] != 'auto':
         return ann
     try:
-        from matplotlib.path import Path as _MplPath
         renderer = _canvasRenderer(ax.get_figure())
         rects, polys = _inplotObstacles(ax, renderer, skip=ann)
         axBox = ax.get_window_extent(renderer)
@@ -639,27 +668,7 @@ def _placeInplotLabel(ax, text, which, params):
             ann.set_horizontalalignment(cha)
             ann.set_verticalalignment(cva)
             bb = _padBox(ann.get_window_extent(renderer))
-            # (1) area covered by solid-rectangle obstacles
-            score = 0.0
-            for ob in rects:
-                inter = Bbox.intersection(bb, ob)
-                if inter is not None:
-                    score += inter.width * inter.height
-            # (2) data vertices sitting under the label, plus any connecting line crossing it
-            for pts, connected in polys:
-                nin = int(np.count_nonzero((pts[:, 0] >= bb.x0) & (pts[:, 0] <= bb.x1) &
-                                           (pts[:, 1] >= bb.y0) & (pts[:, 1] <= bb.y1)))
-                score += 60.0 * nin
-                if connected and nin == 0 and len(pts) > 1:
-                    try:
-                        if _MplPath(pts).intersects_bbox(bb, filled=False):
-                            score += 400.0
-                    except Exception:
-                        pass
-            # (3) keep the label inside the axes
-            clipped = Bbox.intersection(bb, axBox)
-            inside = 0.0 if clipped is None else clipped.width * clipped.height
-            score += 3.0 * (bb.width * bb.height - inside)
+            score = _overlapScore(bb, rects, polys, axBox)
             if bestScore is None or score < bestScore - 1e-6:
                 best, bestScore = cand, score
             if bestScore < 1.0:
@@ -674,9 +683,57 @@ def _placeInplotLabel(ax, text, which, params):
     return ann
 
 
-def _drawLegend(ax, params):
+# Legend locations tried when legendpos='best', in matplotlib's own order of preference.
+_LEGEND_LOCS = ['upper right', 'upper left', 'lower left', 'lower right', 'right',
+                'center left', 'center right', 'lower center', 'upper center', 'center']
+_LABEL_OVERLAP_WEIGHT = 1e4   # Covering an axis label costs this much more than other overlap.
+
+
+def _setLegendLoc(leg, loc):
     """ 
-    Draw the legend of ax, if there is one to draw. 
+    Move an existing legend to the named location loc. 
+    """
+    if hasattr(leg, 'set_loc'):
+        leg.set_loc(loc)
+    else:
+        from matplotlib.legend import Legend
+        leg._loc = Legend.codes[loc]
+
+
+def _bestLegendLoc(ax, leg, avoid):
+    """ 
+    Choose a loc for leg among _LEGEND_LOCS. Matplotlib's own 'best' counts a text box as
+    one obstacle, the same as one data point, so it will cover an axis label to avoid a
+    couple of points. Here the artists in avoid (the axis labels) count far more than
+    anything else, and other overlap is scored the same way as for the labels. 
+    """
+    renderer = _canvasRenderer(ax.get_figure())
+    leg.set_visible(False)
+    try:
+        rects, polys = _inplotObstacles(ax, renderer)
+    finally:
+        leg.set_visible(True)
+    axBox = ax.get_window_extent(renderer)
+    avoidBoxes = [_padBox(a.get_window_extent(renderer)) for a in avoid]
+    best, bestScore = _LEGEND_LOCS[0], None
+    for loc in _LEGEND_LOCS:
+        _setLegendLoc(leg, loc)
+        bb = leg.get_window_extent(renderer)
+        score = _overlapScore(bb, rects, polys, axBox)
+        for ab in avoidBoxes:
+            inter = Bbox.intersection(bb, ab)
+            if inter is not None:
+                score += _LABEL_OVERLAP_WEIGHT * inter.width * inter.height
+        if bestScore is None or score < bestScore - 1e-6:
+            best, bestScore = loc, score
+    return best
+
+
+def _drawLegend(ax, params, avoid=()):
+    """ 
+    Draw the legend of ax, if there is one to draw. For legendpos='best' with no
+    bbox_to_anchor, the location is chosen by _bestLegendLoc to keep clear of the
+    artists in avoid. 
     """
     if LEGEND and ax in legend_handles:
         leg = ax.legend(legend_handles[ax], legend_labels[ax], numpoints=1, bbox_to_anchor = params['bbox_to_anchor'],
@@ -685,6 +742,12 @@ def _drawLegend(ax, params):
                         frameon = params['legendframeon'])
         leg.get_frame().set_alpha(params['alpha_legend'])
         leg.set_zorder(FOREGROUND)
+        if (params['legendpos'] == 'best') and (params['bbox_to_anchor'] is None):
+            try:
+                _setLegendLoc(leg, _bestLegendLoc(ax, leg, avoid))
+            except Exception as e:
+                logger.debug(f'Legend placement failed ({e}); using matplotlib best.')
+                _setLegendLoc(leg, 'best')
 
 
 def set_params(**params):
@@ -736,9 +799,16 @@ def set_params(**params):
 
     # A legend at a fixed position is drawn before the axis labels, so the labels avoid it.
     # A legend at 'best' is drawn after them, so that the legend avoids the labels instead.
+    labelArtists = []
     legendFirst = (params['legendpos'] != 'best') or (params['bbox_to_anchor'] is not None)
     if legendFirst:
         _drawLegend(ax, params)
+    else:
+        # Earlier plot_* calls already drew a 'best' legend through _prepare_legend. Remove
+        # it, or the labels would dodge a legend that is about to be redrawn elsewhere.
+        oldLegend = ax.get_legend()
+        if oldLegend is not None:
+            oldLegend.remove()
 
     # Axis labels are placed after the axis ranges/scales are final, so 'auto' placement
     # measures overlap against the geometry that will actually be saved. An explicit
@@ -750,18 +820,19 @@ def set_params(**params):
         checkType(str,**{key:params[key]})
         if params[poskey] is not None:
             ha = 'right' if which == 'x' else 'left'
-            ax.annotate(params[key], xy=params[poskey], xycoords='axes fraction', color='black',
+            ann = ax.annotate(params[key], xy=params[poskey], xycoords='axes fraction', color='black',
                         fontsize=params['font_size'], fontweight=params['font_weight'], ha=ha, va='bottom' if which=='x' else 'top',
                         bbox=dict(linewidth=0, facecolor='white', edgecolor=None, alpha=params[alphakey]),
                         zorder=FOREGROUND)
+            labelArtists.append(ann)
         elif params['labelsintoplot']:
-            _placeInplotLabel(ax, params[key], which, params)
+            labelArtists.append(_placeInplotLabel(ax, params[key], which, params))
         else:
             getattr(ax, 'set_'+which+'label')(params[key])
             getattr(ax, which+'axis').get_label().set_fontsize(params['font_size'])
 
     if not legendFirst:
-        _drawLegend(ax, params)
+        _drawLegend(ax, params, avoid=labelArtists)
 
     if params['xtick_freq'] is not None:
         start, end = ax.get_xlim()
