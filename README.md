@@ -105,14 +105,48 @@ us out by citing
     year = "2023"
 }
 ```
+If you use the QMHRG2020 or PDG2020 HRG models, please cite
+```
+@article{Bollweg:2021vqf,
+    author = "Bollweg, D. and Goswami, J. and Kaczmarek, O. and Karsch, F. and Mukherjee, Swagato and Petreczky, P. and Schmidt, C. and Scior, P.",
+    collaboration = "HotQCD",
+    title = "{Second order cumulants of conserved charge fluctuations revisited: Vanishing chemical potentials}",
+    eprint = "2107.10011",
+    archivePrefix = "arXiv",
+    primaryClass = "hep-lat",
+    doi = "10.1103/PhysRevD.104.074512",
+    journal = "Phys. Rev. D",
+    volume = "104",
+    number = "7",
+    year = "2021"
+}
+```
+If you use the PDG2024 or QM2024 models, please cite, in addition to the above,
+```
+@article{Kaczmarek:2025dqt,
+    author = "Kaczmarek, Olaf and Karsch, Frithjof and Petreczky, Peter and Schmidt, Christian and Sharma, Sipaz",
+    collaboration = "HotQCD",
+    title = "{Generalized susceptibilities and the properties of charm degrees of freedom across the QCD crossover temperature}",
+    eprint = "2505.01734",
+    archivePrefix = "arXiv",
+    primaryClass = "hep-lat",
+    reportNumber = "TUM-EFT 197/25",
+    doi = "10.1103/tz74-d3kh",
+    journal = "Phys. Rev. D",
+    volume = "112",
+    number = "3",
+    pages = "034509",
+    year = "2025"
+}
+```
+
 
 ## Acknowledgments
 
 - We acknowledge support by the Deutsche Forschungsgemeinschaft (DFG, German Research Foundation) through the CRC-TR 211 'Strong-interaction matter under extreme conditions'– project number 315477589 – TRR 211.
 - This work was partly performed in the framework of the PUNCH4NFDI consortium supported by DFG fund "NFDI 39/1", Proj.No. 460248186 (PUNCH4NFDI).
-- Thanks to Claude code for: helping iron out some issues with running on MACOS; initial implementation of a Pade approximant framework;
-overhaul of `plotting.py` for x- and y-label locations to be chosen automatically when `labelsintoplot=True`; bug fixes in `countParams`
-for splines; fixed AICc formula.
+- Claude code is sometimes used, for example in dealing with MACOS interfacing, spotting bugs, refactoring
+code, adding additional tests, and the initial implementation of some statistical/mathematical algorithms.
 - DAC acknowledges helpful discussions with 
 [C. DeTar](https://github.com/detar),
 [X.-Y. Jin](https://github.com/jxy),
