@@ -147,6 +147,8 @@ If you use the PDG2024 or QM2024 models, please cite, in addition to the above,
 - This work was partly performed in the framework of the PUNCH4NFDI consortium supported by DFG fund "NFDI 39/1", Proj.No. 460248186 (PUNCH4NFDI).
 - Claude code is sometimes used, for example in dealing with MACOS interfacing, spotting bugs, refactoring
 code, adding additional tests, and the initial implementation of some statistical/mathematical algorithms.
+- Google Antigravity is sometimes used by KE, for example in outlining changes, spotting bugs, refactoring code,
+and adding additional tests.
 - DAC acknowledges helpful discussions with 
 [C. DeTar](https://github.com/detar),
 [X.-Y. Jin](https://github.com/jxy),
